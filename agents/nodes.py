@@ -1,8 +1,7 @@
 
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain.agents import AgentExecutor, create_openai_tools_agent
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent as create_langchain_agent
 from langchain_core.output_parsers.openai_functions import JsonOutputFunctionsParser
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
@@ -21,11 +20,8 @@ def create_agent(llm, tools: List[StructuredTool], system_prompt: str):
     """
     Creates a standard ReAct agent.
     """
-    # LangGraph's create_react_agent is a high-level wrapper that works well.
-    # It returns a CompiledGraph, but we can also just use it as a node function if we wrap it.
-    # Actually, create_react_agent returns a Runnable that accepts state and returns state update.
-    
-    return create_react_agent(model=llm, tools=tools, prompt=system_prompt)
+    # Use the new create_agent from langchain.agents
+    return create_langchain_agent(model=llm, tools=tools, system_prompt=system_prompt)
 
 def create_supervisor(llm, agents: List[str]):
     """
