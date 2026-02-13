@@ -47,11 +47,11 @@ def agent_node(agent, name, state):
     # Workers return the full state with messages
     return {"messages": [result["messages"][-1]]}
 
-def build_graph(mcp_client: LocalMCPClient):
+def build_graph(mcp_client: LocalMCPClient, review_mode: bool = True):
     """
     Constructs the Supervisor-Worker graph.
     """
-    # Initialize LLM
+    # ... (llm and tool initialization remains the same)
     model_name = os.getenv("OPENAI_MODEL_NAME", "gpt-4o")
     base_url = os.getenv("OPENAI_BASE_URL")
     api_key = os.getenv("OPENAI_API_KEY")
@@ -65,27 +65,19 @@ def build_graph(mcp_client: LocalMCPClient):
         callbacks=[StreamingDebugCallbackHandler()]
     )
 
-    # 1. Fetch all tools from the local MCP server
     all_tools = mcp_client.get_tools()
-    
-    # 2. Filter tools for each agent
-    # We match by tool name prefixes or exact names
     market_tools = [t for t in all_tools if t.name in ["get_stock_price", "get_stock_history", "get_company_financials"]]
     quant_tools = [t for t in all_tools if t.name in ["calculate_technical_indicators"]]
     news_tools = [t for t in all_tools if t.name in ["search_financial_news", "search_web"]]
     
-    # 3. Create Agents
     market_agent = create_agent(llm, market_tools, MARKET_DATA_PROMPT)
     quant_agent = create_agent(llm, quant_tools, QUANT_PROMPT)
     news_agent = create_agent(llm, news_tools, NEWS_PROMPT)
-    # Writer has no tools, just context
     writer_agent = create_agent(llm, [], WRITER_PROMPT)
     
-    # 4. Create Supervisor
     members = ["MarketDataAnalyst", "QuantAnalyst", "NewsAnalyst", "ReportWriter"]
     supervisor = create_supervisor(llm, members)
     
-    # 5. Build StateGraph
     workflow = StateGraph(AgentState)
     
     workflow.add_node("Supervisor", functools.partial(agent_node, supervisor, "Supervisor"))
@@ -95,9 +87,17 @@ def build_graph(mcp_client: LocalMCPClient):
     workflow.add_node("ReportWriter", functools.partial(agent_node, writer_agent, "ReportWriter"))
     
     # 6. Add Edges
-    # Workers always report back to Supervisor
-    for member in members:
+    # Standard workers report back to Supervisor
+    for member in ["MarketDataAnalyst", "QuantAnalyst", "NewsAnalyst"]:
         workflow.add_edge(member, "Supervisor")
+
+    # Conditional logic for ReportWriter
+    if review_mode:
+        # Wolf reviews the report
+        workflow.add_edge("ReportWriter", "Supervisor")
+    else:
+        # Report is final step
+        workflow.add_edge("ReportWriter", END)
 
     # Supervisor Conditional Logic
     conditional_map = {k: k for k in members}

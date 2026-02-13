@@ -1,29 +1,36 @@
-
 import os
 import sys
+import argparse
 from dotenv import load_dotenv
 import time
 
 # Load environment variables
 load_dotenv()
 
-# Ensure we have either a local endpoint or an API key
-if not os.getenv("OPENAI_API_KEY") and not os.getenv("OPENAI_BASE_URL"):
-    print("Error: Neither OPENAI_API_KEY nor OPENAI_BASE_URL found. Please set at least one in .env or environment.")
-    sys.exit(1)
-
 from agent_graph import build_graph
 from agent_utils import LocalMCPClient
 from langchain_core.messages import HumanMessage
 
 def main():
+    parser = argparse.ArgumentParser(description="Wolf of Wall Street Agent")
+    parser.add_argument("--no-review", action="store_true", help="Disable Supervisor review after ReportWriter (Direct mode)")
+    args = parser.parse_args()
+    
+    review_mode = not args.no_review
+    
+    # Ensure we have either a local endpoint or an API key
+    if not os.getenv("OPENAI_API_KEY") and not os.getenv("OPENAI_BASE_URL"):
+        print("Error: Neither OPENAI_API_KEY nor OPENAI_BASE_URL found. Please set at least one in .env or environment.")
+        sys.exit(1)
+
     # 1. Start the MCP Server
     # We assume mcp_server.py is in the same directory
     server_script = os.path.join(os.path.dirname(__file__), "mcp_server.py")
     client = LocalMCPClient(server_script)
     
     print("Starting Wolf of Wall Street Agent...")
-    print(f"Connecting to MCP Server at {server_script}...")
+    if not review_mode:
+        print("🚀 DIRECT MODE: Graph will end immediately after report generation.")
     
     try:
         client.start()
@@ -31,7 +38,7 @@ def main():
         
         # 2. Build the Graph
         print("Building Agent Graph...")
-        graph = build_graph(client)
+        graph = build_graph(client, review_mode=review_mode)
         print("Graph built successfully.")
         
         # 3. Interactive Loop
