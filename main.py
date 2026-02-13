@@ -6,8 +6,9 @@ from dotenv import load_dotenv
 # Load environment variables
 load_dotenv()
 
-if not os.getenv("OPENAI_API_KEY"):
-    print("Error: OPENAI_API_KEY not found. Please set it in .env or environment.")
+# Ensure we have either a local endpoint or an API key
+if not os.getenv("OPENAI_API_KEY") and not os.getenv("OPENAI_BASE_URL"):
+    print("Error: Neither OPENAI_API_KEY nor OPENAI_BASE_URL found. Please set at least one in .env or environment.")
     sys.exit(1)
 
 from agent_graph import build_graph

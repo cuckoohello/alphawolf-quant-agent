@@ -11,6 +11,7 @@ from agents.prompts import (
 from agent_utils import LocalMCPClient, get_mcp_tools
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage
+import os
 import functools
 import operator
 
@@ -32,7 +33,15 @@ def build_graph(mcp_client: LocalMCPClient):
     Constructs the Supervisor-Worker graph.
     """
     # Initialize LLM
-    llm = ChatOpenAI(model="gpt-4o")
+    model_name = os.getenv("OPENAI_MODEL_NAME", "gpt-4o")
+    base_url = os.getenv("OPENAI_BASE_URL")
+    api_key = os.getenv("OPENAI_API_KEY")
+    
+    llm = ChatOpenAI(
+        model=model_name,
+        base_url=base_url,
+        api_key=api_key
+    )
 
     # 1. Fetch all tools from the local MCP server
     all_tools = mcp_client.get_tools()
