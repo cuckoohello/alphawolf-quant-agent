@@ -18,17 +18,40 @@ import functools
 import operator
 import time
 import sys
+import json
 
 class StreamingDebugCallbackHandler(BaseCallbackHandler):
     def on_llm_start(self, serialized, prompts, **kwargs):
         # Print the prompt to show what is being sent to the LLM
         print(f"\n[OpenAI Request]: {prompts[0]}")
+        if "invocation_params" in kwargs and "tools" in kwargs["invocation_params"]:
+            print(f"[Tools]: {json.dumps(kwargs['invocation_params']['tools'], indent=2, ensure_ascii=False)}")
         sys.stdout.write("[Response]: ")
         sys.stdout.flush()
 
-    def on_llm_new_token(self, token: str, **kwargs) -> None:
-        sys.stdout.write(token)
+    def on_llm_new_token(self, token: str, chunk=None, **kwargs) -> None:
+        if token:
+            sys.stdout.write(token)
+        elif chunk and hasattr(chunk, "message") and chunk.message.tool_call_chunks:
+            for tc_chunk in chunk.message.tool_call_chunks:
+                if tc_chunk.get("name"):
+                    sys.stdout.write(f"\n[Call Tool: {tc_chunk['name']}] Args: ")
+                if tc_chunk.get("args"):
+                    sys.stdout.write(tc_chunk["args"])
         sys.stdout.flush()
+
+    def on_llm_end(self, response: LLMResult, **kwargs) -> None:
+        print("\n" + "-"*30)
+        # Extract token usage and finish reason
+        if response.llm_output and "token_usage" in response.llm_output:
+            usage = response.llm_output["token_usage"]
+            print(f"📊 [Tokens]: Input: {usage.get('prompt_tokens')} | Output: {usage.get('completion_tokens')} | Total: {usage.get('total_tokens')}")
+        
+        for generation in response.generations:
+            for g in generation:
+                if hasattr(g, "generation_info") and g.generation_info:
+                    print(f"🏁 [Finish Reason]: {g.generation_info.get('finish_reason')}")
+        print("-"*30)
 
 def agent_node(agent, name, state):
     """
@@ -39,12 +62,14 @@ def agent_node(agent, name, state):
     
     # The supervisor returns a Router object (Pydantic), workers return a dict
     if hasattr(result, "next"):
+        print(f"🎯 [Supervisor Decision]: Next analyst -> {result.next}")
         return {
             "next": result.next,
             "tasks": getattr(result, "tasks", [])
         }
     
     # Workers return the full state with messages
+    print(f"📤 [{name}] completed its task.")
     return {"messages": [result["messages"][-1]]}
 
 def build_graph(mcp_client: LocalMCPClient, review_mode: bool = True):

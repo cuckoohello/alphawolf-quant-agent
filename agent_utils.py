@@ -99,6 +99,7 @@ class LocalMCPClient:
                 continue
 
     def call_tool(self, name: str, arguments: Dict[str, Any]) -> str:
+        print(f"\n🛠️ [Tool Call]: {name} with arguments: {json.dumps(arguments, indent=2, ensure_ascii=False)}")
         with self._lock:
             req_id = self._next_id()
             self._send({

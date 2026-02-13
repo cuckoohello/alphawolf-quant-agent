@@ -64,12 +64,17 @@ def main():
             print("="*60)
             
             start_request_time = time.time()
+            lasft_request_time = start_request_time
             
             # Run the graph
             # We stream the output to see progress
             for event in graph.stream(initial_state):
                 # The LLM streams its output directly via callbacks
                 print("\n" + "="*60)
+                print(event)
+                print("\n" + "="*60)
+                print(f"Time: {time.time() - lasft_request_time:.2f}s")
+                lasft_request_time = time.time()
             
             total_duration = time.time() - start_request_time
             print("\n" + "-"*60)
