@@ -2,6 +2,7 @@
 import os
 import sys
 from dotenv import load_dotenv
+import time
 
 # Load environment variables
 load_dotenv()
@@ -47,22 +48,26 @@ def main():
             
             # Construct the initial state
             initial_state = {
-                "messages": [HumanMessage(content=f"Analyze {user_input} and give me a full report.")]
+                "messages": [HumanMessage(content=f"Analyze {user_input} and give me a full report in chinese.")],
+                "tasks": []
             }
             
-            print(f"\nProcessing request for {user_input}...")
+            print("\n" + "="*60)
+            print(f"🚀 PROCESSING REQUEST: {user_input}")
+            print("="*60)
+            
+            start_request_time = time.time()
             
             # Run the graph
             # We stream the output to see progress
             for event in graph.stream(initial_state):
-                for node_name, value in event.items():
-                    print(f"\n--- {node_name} ---")
-                    # Print the last message content
-                    if "messages" in value and value["messages"]:
-                        last_msg = value["messages"][-1]
-                        print(last_msg.content)
+                # The LLM streams its output directly via callbacks
+                print("\n" + "="*60)
             
-            print("\n--- End of Report ---")
+            total_duration = time.time() - start_request_time
+            print("\n" + "-"*60)
+            print(f"✅ REPORT COMPLETE | Ticker: {user_input} | Time: {total_duration:.2f}s")
+            print("-"*60)
 
     except Exception as e:
         print(f"\nCritical Error: {e}")

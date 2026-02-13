@@ -8,3 +8,5 @@ class AgentState(TypedDict):
     messages: Annotated[Sequence[BaseMessage], operator.add]
     # The 'next' key tracks which agent should act next.
     next: str
+    # Track completed tasks to avoid loops
+    tasks: Annotated[List[str], operator.add]

@@ -42,6 +42,7 @@ def create_supervisor(llm, agents: List[str]):
     # Define the output structure using Pydantic
     class Router(BaseModel):
         next: str = Field(..., description=f"The next role to act. One of: {options}")
+        tasks: List[str] = Field(default_factory=list, description="List of milestone tasks completed in this turn.")
 
     prompt = ChatPromptTemplate.from_messages(
         [

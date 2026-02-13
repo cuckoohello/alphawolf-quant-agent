@@ -1,0 +1,27 @@
+[project]
+name = "wolf-of-wall-street-agent"
+version = "0.1.0"
+description = "Automated quantitative research agent using LangGraph and MCP"
+authors = [
+    {name = "User", email = "user@example.com"}
+]
+dependencies = [
+    "langgraph",
+    "langchain",
+    "langchain-openai",
+    "langchain-experimental",
+    "yfinance",
+    "pandas",
+    "ta",
+    "duckduckgo-search",
+    "python-dotenv",
+    "pydantic"
+]
+
+[tool.setuptools]
+packages = ["agents", "skills", "tools"]
+
+[tool.pyright]
+include = ["."]
+venvPath = "."
+venv = ".direnv/python-3.9"

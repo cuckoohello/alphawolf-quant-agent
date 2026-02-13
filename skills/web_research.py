@@ -1,4 +1,3 @@
-
 from duckduckgo_search import DDGS
 from typing import List, Dict, Any
 

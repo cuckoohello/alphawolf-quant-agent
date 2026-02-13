@@ -11,18 +11,38 @@ from agents.prompts import (
 from agent_utils import LocalMCPClient
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.outputs import LLMResult
 import os
 import functools
 import operator
+import time
+import sys
+
+class StreamingDebugCallbackHandler(BaseCallbackHandler):
+    def on_llm_start(self, serialized, prompts, **kwargs):
+        # Print the prompt to show what is being sent to the LLM
+        print(f"\n[OpenAI Request]: {prompts[0]}")
+        sys.stdout.write("[Response]: ")
+        sys.stdout.flush()
+
+    def on_llm_new_token(self, token: str, **kwargs) -> None:
+        sys.stdout.write(token)
+        sys.stdout.flush()
 
 def agent_node(agent, name, state):
     """
     Executes an agent and returns the final message update.
     """
+    print(f"\n💬 {name} is thinking...")
     result = agent.invoke(state)
+    
     # The supervisor returns a Router object (Pydantic), workers return a dict
     if hasattr(result, "next"):
-        return {"next": result.next}
+        return {
+            "next": result.next,
+            "tasks": getattr(result, "tasks", [])
+        }
     
     # Workers return the full state with messages
     return {"messages": [result["messages"][-1]]}
@@ -40,7 +60,9 @@ def build_graph(mcp_client: LocalMCPClient):
         model=model_name,
         base_url=base_url,
         api_key=api_key,
-        request_timeout=60
+        request_timeout=60,
+        streaming=True,
+        callbacks=[StreamingDebugCallbackHandler()]
     )
 
     # 1. Fetch all tools from the local MCP server

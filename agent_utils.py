@@ -3,6 +3,7 @@ import subprocess
 import json
 import os
 import sys
+import threading
 from typing import List, Dict, Any, Optional, Type
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, create_model, Field
@@ -15,11 +16,22 @@ class LocalMCPClient:
         self.server_script = server_script
         self.process = None
         self._msg_id = 0
+        self._stderr_thread = None
+        self._lock = threading.Lock()
+
+    def _read_stderr(self):
+        """Thread worker to read and discard stderr from the server to prevent pipe filling."""
+        if not self.process or not self.process.stderr:
+            return
+        
+        for _ in iter(self.process.stderr.readline, ""):
+            pass
 
     def start(self):
         """Starts the MCP server subprocess."""
         # Use the same python interpreter as the current process
-        cmd = [sys.executable, self.server_script]
+        # Use -u for unbuffered binary stdout and stderr
+        cmd = [sys.executable, "-u", self.server_script]
         self.process = subprocess.Popen(
             cmd,
             stdin=subprocess.PIPE,
@@ -29,6 +41,10 @@ class LocalMCPClient:
             bufsize=1 # Line buffered
         )
         
+        # Start stderr reader thread
+        self._stderr_thread = threading.Thread(target=self._read_stderr, daemon=True)
+        self._stderr_thread.start()
+
         # Initial handshake
         self._send({"jsonrpc": "2.0", "method": "initialize", "id": self._next_id()})
         resp = self._read_response()
@@ -44,6 +60,7 @@ class LocalMCPClient:
                 self.process.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 self.process.kill()
+            self.process = None
 
     def _next_id(self) -> int:
         self._msg_id += 1
@@ -82,38 +99,40 @@ class LocalMCPClient:
                 continue
 
     def call_tool(self, name: str, arguments: Dict[str, Any]) -> str:
-        req_id = self._next_id()
-        self._send({
-            "jsonrpc": "2.0", 
-            "method": "tools/call", 
-            "id": req_id,
-            "params": {
-                "name": name, 
-                "arguments": arguments
-            }
-        })
-        resp = self._read_response()
-        
-        if "error" in resp:
-            return f"Error executing tool {name}: {resp['error']['message']}"
-        
-        # Result content is usually a list of text/image
-        # Our shim returns {"content": [{"type": "text", "text": "..."}]}
-        result = resp.get("result", {})
-        content = result.get("content", [])
-        
-        text_content = []
-        for c in content:
-            if c.get("type") == "text":
-                text_content.append(c.get("text", ""))
-                
-        return "\n".join(text_content)
+        with self._lock:
+            req_id = self._next_id()
+            self._send({
+                "jsonrpc": "2.0", 
+                "method": "tools/call", 
+                "id": req_id,
+                "params": {
+                    "name": name, 
+                    "arguments": arguments
+                }
+            })
+            resp = self._read_response()
+            
+            if "error" in resp:
+                return f"Error executing tool {name}: {resp['error']['message']}"
+            
+            # Result content is usually a list of text/image
+            # Our shim returns {"content": [{"type": "text", "text": "..."}]}
+            result = resp.get("result", {})
+            content = result.get("content", [])
+            
+            text_content = []
+            for c in content:
+                if c.get("type") == "text":
+                    text_content.append(c.get("text", ""))
+                    
+            return "\n".join(text_content)
 
     def get_tools(self) -> List[StructuredTool]:
         """Fetches tools from the server and converts them to LangChain StructuredTool objects."""
-        req_id = self._next_id()
-        self._send({"jsonrpc": "2.0", "method": "tools/list", "id": req_id})
-        resp = self._read_response()
+        with self._lock:
+            req_id = self._next_id()
+            self._send({"jsonrpc": "2.0", "method": "tools/list", "id": req_id})
+            resp = self._read_response()
         
         if "error" in resp:
             raise RuntimeError(f"Failed to list tools: {resp['error']}")
