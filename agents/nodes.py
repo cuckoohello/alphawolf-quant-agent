@@ -24,7 +24,7 @@ def create_agent(llm, tools: List[StructuredTool], system_prompt: str):
     # It returns a CompiledGraph, but we can also just use it as a node function if we wrap it.
     # Actually, create_react_agent returns a Runnable that accepts state and returns state update.
     
-    return create_react_agent(model=llm, tools=tools, state_modifier=system_prompt)
+    return create_react_agent(model=llm, tools=tools, prompt=system_prompt)
 
 def create_supervisor(llm, agents: List[str]):
     """
