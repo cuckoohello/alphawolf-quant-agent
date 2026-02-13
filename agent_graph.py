@@ -8,7 +8,7 @@ from agents.prompts import (
     NEWS_PROMPT,
     WRITER_PROMPT
 )
-from agent_utils import LocalMCPClient, get_mcp_tools
+from agent_utils import LocalMCPClient
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage
 import os
