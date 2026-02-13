@@ -20,12 +20,11 @@ def agent_node(agent, name, state):
     Executes an agent and returns the final message update.
     """
     result = agent.invoke(state)
-    # The prebuilt agent returns the full state. We assume the last message is the response.
-    # We explicitly convert it to a list to satisfy the 'operator.add' logic in AgentState.
-    # Note: If the agent generated multiple messages (e.g. tool calls), we might miss them if we only take [-1].
-    # But for the Supervisor view, the final answer is usually sufficient.
-    # To include tool trace, we would need to calculate the difference.
-    # For now, we take the last message.
+    # The supervisor returns a Router object (Pydantic), workers return a dict
+    if hasattr(result, "next"):
+        return {"next": result.next}
+    
+    # Workers return the full state with messages
     return {"messages": [result["messages"][-1]]}
 
 def build_graph(mcp_client: LocalMCPClient):
@@ -40,7 +39,8 @@ def build_graph(mcp_client: LocalMCPClient):
     llm = ChatOpenAI(
         model=model_name,
         base_url=base_url,
-        api_key=api_key
+        api_key=api_key,
+        request_timeout=60
     )
 
     # 1. Fetch all tools from the local MCP server
@@ -66,7 +66,7 @@ def build_graph(mcp_client: LocalMCPClient):
     # 5. Build StateGraph
     workflow = StateGraph(AgentState)
     
-    workflow.add_node("Supervisor", supervisor)
+    workflow.add_node("Supervisor", functools.partial(agent_node, supervisor, "Supervisor"))
     workflow.add_node("MarketDataAnalyst", functools.partial(agent_node, market_agent, "MarketDataAnalyst"))
     workflow.add_node("QuantAnalyst", functools.partial(agent_node, quant_agent, "QuantAnalyst"))
     workflow.add_node("NewsAnalyst", functools.partial(agent_node, news_agent, "NewsAnalyst"))

@@ -5,6 +5,7 @@ from langchain.agents import AgentExecutor, create_openai_tools_agent
 from langgraph.prebuilt import create_react_agent
 from langchain_core.output_parsers.openai_functions import JsonOutputFunctionsParser
 from langchain_core.tools import StructuredTool
+from pydantic import BaseModel, Field
 from typing import List
 
 from agents.state import AgentState
@@ -38,25 +39,10 @@ def create_supervisor(llm, agents: List[str]):
     
     options = ["FINISH"] + agents
     
-    # We use function calling to force the supervisor to choose a next agent
-    function_def = {
-        "name": "route",
-        "description": "Select the next role.",
-        "parameters": {
-            "title": "routeSchema",
-            "type": "object",
-            "properties": {
-                "next": {
-                    "title": "Next",
-                    "anyOf": [
-                        {"enum": options}
-                    ],
-                }
-            },
-            "required": ["next"],
-        },
-    }
-    
+    # Define the output structure using Pydantic
+    class Router(BaseModel):
+        next: str = Field(..., description=f"The next role to act. One of: {options}")
+
     prompt = ChatPromptTemplate.from_messages(
         [
             ("system", system_prompt),
@@ -71,8 +57,7 @@ def create_supervisor(llm, agents: List[str]):
     
     supervisor_chain = (
         prompt
-        | llm.bind_functions(functions=[function_def], function_call="route")
-        | JsonOutputFunctionsParser()
+        | llm.with_structured_output(Router)
     )
     
     return supervisor_chain
