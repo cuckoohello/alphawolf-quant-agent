@@ -1,0 +1,10 @@
+langgraph
+langchain
+langchain_openai
+langchain_experimental
+yfinance
+pandas
+ta
+duckduckgo-search
+
+python-dotenv

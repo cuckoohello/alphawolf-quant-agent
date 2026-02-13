@@ -1,0 +1,76 @@
+
+import os
+import sys
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
+
+if not os.getenv("OPENAI_API_KEY"):
+    print("Error: OPENAI_API_KEY not found. Please set it in .env or environment.")
+    sys.exit(1)
+
+from agent_graph import build_graph
+from agent_utils import LocalMCPClient
+from langchain_core.messages import HumanMessage
+
+def main():
+    # 1. Start the MCP Server
+    # We assume mcp_server.py is in the same directory
+    server_script = os.path.join(os.path.dirname(__file__), "mcp_server.py")
+    client = LocalMCPClient(server_script)
+    
+    print("Starting Wolf of Wall Street Agent...")
+    print(f"Connecting to MCP Server at {server_script}...")
+    
+    try:
+        client.start()
+        print("MCP Server connected and initialized.")
+        
+        # 2. Build the Graph
+        print("Building Agent Graph...")
+        graph = build_graph(client)
+        print("Graph built successfully.")
+        
+        # 3. Interactive Loop
+        print("\n--- The Wolf is Ready ---")
+        print("Enter a stock ticker to analyze (e.g., 'AAPL', 'NVDA') or 'q' to quit.")
+        
+        while True:
+            user_input = input("\nUser: ").strip()
+            if user_input.lower() in ["q", "quit", "exit"]:
+                break
+            
+            if not user_input:
+                continue
+            
+            # Construct the initial state
+            initial_state = {
+                "messages": [HumanMessage(content=f"Analyze {user_input} and give me a full report.")]
+            }
+            
+            print(f"\nProcessing request for {user_input}...")
+            
+            # Run the graph
+            # We stream the output to see progress
+            for event in graph.stream(initial_state):
+                for node_name, value in event.items():
+                    print(f"\n--- {node_name} ---")
+                    # Print the last message content
+                    if "messages" in value and value["messages"]:
+                        last_msg = value["messages"][-1]
+                        print(last_msg.content)
+            
+            print("\n--- End of Report ---")
+
+    except Exception as e:
+        print(f"\nCritical Error: {e}")
+        import traceback
+        traceback.print_exc()
+    finally:
+        print("\nStopping MCP Server...")
+        client.stop()
+        print("Goodbye.")
+
+if __name__ == "__main__":
+    main()
